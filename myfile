@@ -1,0 +1,863 @@
+using AppointmentBookingApp.Models;
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Web;
+using System.Web.Mvc;
+using System.Data;
+using System.Data.SqlClient;
+using System.Configuration;
+
+namespace AppointmentBookingApp.Controllers
+{
+    public class HomeController : Controller
+    {
+        String constr = ConfigurationManager.ConnectionStrings["cn"].ConnectionString;
+        public ActionResult Index()
+        {
+            return View();
+        }
+
+        [HttpPost]
+        public ActionResult Index(PatientModel P)
+        {
+            String query = @"insert into patient_table values(@p_name,@dob,@mobile)";
+            SqlConnection con = new SqlConnection(constr);
+            SqlCommand cmd = new SqlCommand();
+            cmd.CommandText = query;
+            cmd.Connection = con;
+
+            con.Open();
+
+            cmd.Parameters.Add("p_name", SqlDbType.VarChar).Value = P.p_name;
+            cmd.Parameters.Add("dob", SqlDbType.DateTime).Value = P.dob;
+            cmd.Parameters.Add("mobile", SqlDbType.VarChar).Value = P.mobile;
+
+            cmd.ExecuteNonQuery();
+
+             ViewBag.Message = "Patient detail saved successfully";
+
+
+            return View();
+        }
+
+
+        public ActionResult Appointment()
+        {
+            var doc = FetchDoc();
+            var pat = FetchPatient();
+
+            ViewBag.DoctorList = new SelectList(doc.AsDataView(), "doc_id", "doc_name");
+            ViewBag.PatientList = new SelectList(pat.AsDataView(), "p_id", "p_name");
+
+            return View();
+        }
+        [HttpPost]
+        public ActionResult Appointment(AppointmentModel A)
+        {
+           
+
+            DateTime currentdate = System.DateTime.Now;
+
+            if (A.appint_date < currentdate)
+            {
+                ViewBag.ErrorMessage = "Sorry Appointment date can not be less than current date";
+            }
+            else
+            {
+
+                String query1 = "select doc_id,appint_date from appointment_table where p_id='"+A.p_id+"'";
+                SqlConnection con1 = new SqlConnection(constr);
+                SqlCommand cmd1 = new SqlCommand();
+                cmd1.CommandText = query1;
+
+                cmd1.Connection = con1;
+                con1.Open();
+                int ab = Convert.ToInt32(cmd1.ExecuteScalar());
+
+                if (ab == 0)
+                {
+
+                    String query = @"insert into appointment_table values(@doc_id,@p_id,@appint_date,@fees_paid,@fee,@status)";
+                    SqlConnection con = new SqlConnection(constr);
+                    SqlCommand cmd = new SqlCommand();
+                    cmd.CommandText = query;
+                    cmd.Connection = con;
+                    decimal fees = Fetchfee();
+                    con.Open();
+
+                    cmd.Parameters.Add("doc_id", SqlDbType.Int).Value = A.doc_id;
+                    cmd.Parameters.Add("p_id", SqlDbType.Int).Value = A.p_id;
+                    cmd.Parameters.Add("appint_date", SqlDbType.DateTime).Value = A.appint_date;
+                    cmd.Parameters.Add("fees_paid", SqlDbType.Bit).Value = A.fees_paid;
+                    cmd.Parameters.Add("fee", SqlDbType.Decimal).Value = fees;
+                    cmd.Parameters.Add("status", SqlDbType.VarChar).Value = A.status;
+
+
+                    cmd.ExecuteNonQuery();
+                    ViewBag.SuccessMessage = "Detail saved successfully";
+
+                }
+                else
+                {
+                    ViewBag.ErrorMessage = "Sorry booking not possible";
+
+                }
+
+
+            }
+            var doc = FetchDoc();
+            var pat = FetchPatient();
+
+            ViewBag.DoctorList = new SelectList(doc.AsDataView(), "doc_id", "doc_name");
+            ViewBag.PatientList = new SelectList(pat.AsDataView(), "p_id", "p_name");
+
+            return View(A);
+        }
+       
+        public decimal Fetchfee()
+        {
+            String query = "select fees from doctor_table";
+            SqlConnection con = new SqlConnection(constr);
+            SqlCommand cmd = new SqlCommand();
+            cmd.CommandText = query;
+
+            cmd.Connection = con;
+            con.Open();
+            decimal fee = Convert.ToDecimal(cmd.ExecuteScalar());
+            return fee;
+        }
+        public DataTable FetchDoc()
+        {
+            String query = "select * from doctor_table";
+            SqlConnection con = new SqlConnection(constr);
+            SqlDataAdapter adap = new SqlDataAdapter(query,con);
+            DataTable dt = new DataTable();
+            adap.Fill(dt);
+
+            return dt;
+        }
+        public DataTable FetchPatient()
+        {
+            String query = "select * from patient_table";
+            SqlConnection con = new SqlConnection(constr);
+            SqlDataAdapter adap = new SqlDataAdapter(query,con);
+            DataTable dt = new DataTable();
+            adap.Fill(dt);
+
+            return dt;
+
+
+        }
+
+
+        public ActionResult Report()
+        {
+            String query = @"select
+
+ROW_NUMBER() over (Order by appoint_id)as [S.No.],
+A.appoint_id as Appointment_ID,
+D.doc_name as Doctor_Name,
+P.p_name as Patient_Name,
+A.fee,
+A.status
+
+from appointment_table A
+inner join doctor_table D on A.doc_id = D.doc_id
+inner join patient_table P on A.p_id=P.p_id;";
+
+            SqlDataAdapter adap = new SqlDataAdapter(query,constr);
+
+            DataTable dt = new DataTable();
+            adap.Fill(dt);
+
+            ViewBag.ResultTable = dt;
+
+            return View();
+        }
+    }
+}
+
+
+*************8end of controller*****************
+
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Web;
+
+namespace AppointmentBookingApp.Models
+{
+    public class AppointmentModel
+    {
+
+        public int doc_id { get; set; }
+
+        public int p_id { get; set; }
+
+        public DateTime appint_date { get; set; }
+
+        public decimal fees_paid { get; set; }
+
+        public decimal fee { get; set; }
+
+        public string status { get; set; }
+    }
+}
+
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Web;
+
+namespace AppointmentBookingApp.Models
+{
+    public class DoctorModel
+    {
+
+        public int doc_id { get; set; }
+
+        public string doc_name { get; set; }
+
+        public string specialization { get; set; }
+
+        public decimal fees { get; set; }
+    }
+}
+
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Web;
+
+namespace AppointmentBookingApp.Models
+{
+    public class PatientModel
+    {
+
+
+        public string p_name { get; set; }
+
+        public DateTime dob { get; set; }
+
+        public string mobile { get; set; }
+    }
+}
+
+********************end of html files********************
+
+appointment.html
+
+@model AppointmentBookingApp.Models.AppointmentModel
+
+@{
+    ViewBag.Title = "Appointment";
+    Layout = "~/Views/Shared/_Layout.cshtml";
+}
+@{
+    @ViewBag.Message
+}
+@{
+    @ViewBag.ErrorMessage
+}
+
+@{
+    @ViewBag.SuccessMessage
+}
+
+<h2>Appointment</h2>
+
+
+@using (Html.BeginForm())
+{
+    @Html.AntiForgeryToken()
+
+    <div class="form-horizontal">
+        <h4>AppointmentModel</h4>
+        <hr />
+        @Html.ValidationSummary(true, "", new { @class = "text-danger" })
+        <div class="form-group">
+            @Html.LabelFor(model => model.doc_id, htmlAttributes: new { @class = "control-label col-md-2" })
+            <div class="col-md-10">
+                @Html.DropDownListFor(model => model.doc_id, (SelectList)ViewBag.DoctorList, "-----select doctor----", new { @class = "form-control" })
+                @Html.ValidationMessageFor(model => model.doc_id, "", new { @class = "text-danger" })
+            </div>
+        </div>
+
+        <div class="form-group">
+            @Html.LabelFor(model => model.p_id, htmlAttributes: new { @class = "control-label col-md-2" })
+            <div class="col-md-10">
+                @Html.DropDownListFor(model => model.p_id, (SelectList)ViewBag.PatientList, "----select patient----", new { @class = "form-control" })
+                @Html.ValidationMessageFor(model => model.p_id, "", new { @class = "text-danger" })
+            </div>
+        </div>
+
+        <div class="form-group">
+            @Html.LabelFor(model => model.appint_date, htmlAttributes: new { @class = "control-label col-md-2" })
+            <div class="col-md-10">
+                @Html.EditorFor(model => model.appint_date, new { htmlAttributes = new { @class = "form-control" } })
+                @Html.ValidationMessageFor(model => model.appint_date, "", new { @class = "text-danger" })
+            </div>
+        </div>
+
+        <div class="form-group">
+            @Html.LabelFor(model => model.fees_paid, htmlAttributes: new { @class = "control-label col-md-2" })
+            <div class="col-md-10">
+                @Html.EditorFor(model => model.fees_paid, new { htmlAttributes = new { @class = "form-control" } })
+                @Html.ValidationMessageFor(model => model.fees_paid, "", new { @class = "text-danger" })
+            </div>
+        </div>
+
+        <div class="form-group">
+
+        </div>
+
+        <div class="form-group">
+            @Html.LabelFor(model => model.status, htmlAttributes: new { @class = "control-label col-md-2" })
+            <div class="col-md-10">
+                @Html.EditorFor(model => model.status, new { htmlAttributes = new { @class = "form-control" } })
+                @Html.ValidationMessageFor(model => model.status, "", new { @class = "text-danger" })
+            </div>
+        </div>
+
+        <div class="form-group">
+            <div class="col-md-offset-2 col-md-10">
+                <input type="submit" value="Create" class="btn btn-default" />
+            </div>
+        </div>
+    </div>
+}
+
+<div>
+    @Html.ActionLink("Back to List", "Index")
+</div>
+
+@section Scripts {
+    @Scripts.Render("~/bundles/jqueryval")
+}
+
+
+end of file
+
+@model AppointmentBookingApp.Models.PatientModel
+
+@{
+    ViewBag.Title = "Index";
+    Layout = "~/Views/Shared/_Layout.cshtml";
+}
+
+@{ 
+    @ViewBag.Message;
+}
+
+
+<h2>Index</h2>
+
+@Html.ActionLink("Book Appointment", "Appointment", "Home")<br />
+
+@using (Html.BeginForm()) 
+{
+    @Html.AntiForgeryToken()
+    
+    <div class="form-horizontal">
+        <h4>PatientModel</h4>
+        <hr />
+        @Html.ValidationSummary(true, "", new { @class = "text-danger" })
+        <div class="form-group">
+            @Html.LabelFor(model => model.p_name, htmlAttributes: new { @class = "control-label col-md-2" })
+            <div class="col-md-10">
+                @Html.EditorFor(model => model.p_name, new { htmlAttributes = new { @class = "form-control" } })
+                @Html.ValidationMessageFor(model => model.p_name, "", new { @class = "text-danger" })
+            </div>
+        </div>
+
+        <div class="form-group">
+            @Html.LabelFor(model => model.dob, htmlAttributes: new { @class = "control-label col-md-2" })
+            <div class="col-md-10">
+                @Html.EditorFor(model => model.dob, new { htmlAttributes = new { @class = "form-control" } })
+                @Html.ValidationMessageFor(model => model.dob, "", new { @class = "text-danger" })
+            </div>
+        </div>
+
+        <div class="form-group">
+            @Html.LabelFor(model => model.mobile, htmlAttributes: new { @class = "control-label col-md-2" })
+            <div class="col-md-10">
+                @Html.EditorFor(model => model.mobile, new { htmlAttributes = new { @class = "form-control" } })
+                @Html.ValidationMessageFor(model => model.mobile, "", new { @class = "text-danger" })
+            </div>
+        </div>
+
+        <div class="form-group">
+            <div class="col-md-offset-2 col-md-10">
+                <input type="submit" value="submit" class="btn btn-default" />
+            </div>
+        </div>
+    </div>
+}
+
+
+
+<div>
+    @Html.ActionLink("Back to List", "Index")
+</div>
+
+@section Scripts {
+    @Scripts.Render("~/bundles/jqueryval")
+}
+
+****************end of index.html*********************
+
+
+@{
+    ViewBag.Title = "Report";
+    Layout = "~/Views/Shared/_Layout.cshtml";
+}
+
+@{ 
+
+    var dt = ViewBag.ResultTable as System.Data.DataTable;
+}
+
+
+<h2>Report</h2>
+<table>
+    <tr>
+        <th>S.No</th>
+        <th>Appointment ID</th>
+        <th>Doctor Name</th>
+        <th>Patient Name</th>
+        <th>Fee</th>
+        <th>Status</th>
+    </tr>
+
+    @if(dt!=null)
+    {
+
+        foreach(System.Data.DataRow row in dt.Rows)
+                {
+
+            <tr>
+                <td>@row["S.No."]</td>
+                <td>@row["Appointment_ID"]</td>
+                <td>@row["Doctor_Name"]</td>
+                <td>@row["Patient_Name"]</td>
+                <td>@row["fee"]</td>
+                <td>@row["status"]</td>
+            </tr>
+
+
+
+                }
+
+
+
+    }
+
+
+</table>
+
+******************end of report***************************************
+
+<connectionStrings>
+	<add name="cn" connectionString="server=localhost;database=AppointmentBooking;integrated security=true;"/>	
+
+</connectionStrings>
+
+
+
+*******************Start of new program**********************
+
+controller code 
+
+using CommissionAppNew.Models;
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Web;
+using System.Web.Mvc;
+using System.Data;
+using System.Data.SqlClient;
+using System.Configuration;
+
+namespace CommissionAppNew.Controllers
+{
+    public class HomeController : Controller
+    {
+
+        String constr = ConfigurationManager.ConnectionStrings["cn"].ConnectionString;
+        // GET: Home
+        public ActionResult Index()
+        {
+
+            var agent = GetAgentDetails();
+            var scheme = GetSchemeDetails();
+
+            ViewBag.AgentList = new SelectList(agent.AsDataView(),"agent_no","agent_name");
+
+            ViewBag.SchemeList = new SelectList(scheme.AsDataView(), "scheme_no", "scheme_name");
+
+            return View();
+        }
+
+        [HttpPost]
+        public ActionResult Index(PolicyDetails P)
+        {
+            String query = "insert into Policy_Details values (@Date,@Scheme_No,@Agent_No,@Customer_Name,@Policy_Amount,@Commission)";
+            SqlConnection con = new SqlConnection(constr);
+            SqlCommand cmd = new SqlCommand();
+            cmd.CommandText = query;
+            cmd.Connection = con;
+            decimal comm;
+            if(P.scheme_no==1)
+            {
+              decimal  comm1 = (P.amount * 5);
+
+
+                comm = comm1 / 100;
+
+            }
+            else if (P.scheme_no == 2)
+            {
+                decimal comm1 = (P.amount * 10);
+
+
+                comm = comm1 / 100;
+
+            }
+            else
+            {
+                decimal comm1 = (P.amount * 15);
+
+
+                comm = comm1 / 100;
+
+            }
+
+
+            con.Open();
+
+            cmd.Parameters.Add("@Date", SqlDbType.DateTime).Value = P.date;
+            cmd.Parameters.Add("@Scheme_No", SqlDbType.Int).Value = P.scheme_no;
+            cmd.Parameters.Add("@Agent_No", SqlDbType.Int).Value = P.agent_no;
+            cmd.Parameters.Add("@Customer_Name", SqlDbType.VarChar).Value = P.customer_name;
+            cmd.Parameters.Add("@Policy_Amount", SqlDbType.Int).Value = P.amount;
+            cmd.Parameters.Add("@Commission", SqlDbType.Decimal).Value = comm;
+
+
+            cmd.ExecuteNonQuery();
+
+            ViewBag.Message = "Data Saved Successfully";
+
+
+            var agent = GetAgentDetails();
+            var scheme = GetSchemeDetails();
+
+            ViewBag.AgentList = new SelectList(agent.AsDataView(), "agent_no", "agent_name");
+
+            ViewBag.SchemeList = new SelectList(scheme.AsDataView(), "scheme_no", "scheme_name");
+
+
+
+            return View();
+        }
+
+
+        public DataTable GetAgentDetails()
+        {
+            String query = "select * from Agent_Master";
+
+            SqlConnection con = new SqlConnection(constr);
+
+            SqlDataAdapter adap = new SqlDataAdapter(query, con);
+            DataTable dt = new DataTable();
+            adap.Fill(dt);
+
+            return dt;
+
+
+        }
+
+        public DataTable GetSchemeDetails()
+        {
+            String query = "select * from Scheme_Master";
+
+            SqlConnection con = new SqlConnection(constr);
+
+            SqlDataAdapter adap = new SqlDataAdapter(query, con);
+
+            DataTable dt = new DataTable();
+
+            adap.Fill(dt);
+
+            return dt;
+
+
+        }
+
+
+    }
+}
+
+
+*****************end of controller*************************
+
+@model CommissionAppNew.Models.PolicyDetails
+
+@{
+    Layout = null;
+}
+
+@{
+    @ViewBag.Message;
+}
+
+<!DOCTYPE html>
+
+<html>
+<head>
+    <meta name="viewport" content="width=device-width" />
+    <title>Index</title>
+</head>
+<body>
+    <script src="~/Scripts/jquery-1.10.2.min.js"></script>
+    <script src="~/Scripts/jquery.validate.min.js"></script>
+    <script src="~/Scripts/jquery.validate.unobtrusive.min.js"></script>
+    
+    
+    @using (Html.BeginForm()) 
+    {
+        @Html.AntiForgeryToken()
+        
+        <div class="form-horizontal">
+            <h4>PolicyDetails</h4>
+            <hr />
+            @Html.ValidationSummary(true, "", new { @class = "text-danger" })
+            <div class="form-group">
+                @Html.LabelFor(model => model.scheme_no, htmlAttributes: new { @class = "control-label col-md-2" })
+                <div class="col-md-10">
+                    @Html.DropDownListFor(model => model.scheme_no,(SelectList)ViewBag.SchemeList,"-------select scheme_no------" ,new { @class = "form-control" } )
+                    @Html.ValidationMessageFor(model => model.scheme_no, "", new { @class = "text-danger" })
+                </div>
+            </div>
+    
+            <div class="form-group">
+                @Html.LabelFor(model => model.agent_no, htmlAttributes: new { @class = "control-label col-md-2" })
+                <div class="col-md-10">
+                    @Html.DropDownListFor(model => model.agent_no,(SelectList)ViewBag.AgentList,"------select agent_no-------" , new { @class = "form-control" } )
+                    @Html.ValidationMessageFor(model => model.agent_no, "", new { @class = "text-danger" })
+                </div>
+            </div>
+    
+            <div class="form-group">
+                @Html.LabelFor(model => model.date, htmlAttributes: new { @class = "control-label col-md-2" })
+                <div class="col-md-10">
+                    @Html.TextBoxFor(model => model.date,  new { @class = "form-control",type="date" } )
+                    @Html.ValidationMessageFor(model => model.date, "", new { @class = "text-danger" })
+                </div>
+            </div>
+    
+            <div class="form-group">
+                @Html.LabelFor(model => model.customer_name, htmlAttributes: new { @class = "control-label col-md-2" })
+                <div class="col-md-10">
+                    @Html.EditorFor(model => model.customer_name, new { htmlAttributes = new { @class = "form-control" } })
+                    @Html.ValidationMessageFor(model => model.customer_name, "", new { @class = "text-danger" })
+                </div>
+            </div>
+    
+            <div class="form-group">
+                @Html.LabelFor(model => model.amount, htmlAttributes: new { @class = "control-label col-md-2" })
+                <div class="col-md-10">
+                    @Html.EditorFor(model => model.amount, new { htmlAttributes = new { @class = "form-control" } })
+                    @Html.ValidationMessageFor(model => model.amount, "", new { @class = "text-danger" })
+                </div>
+            </div>
+    
+            <div class="form-group">
+                
+            </div>
+    
+            <div class="form-group">
+                <div class="col-md-offset-2 col-md-10">
+                    <input type="submit" value="Create" class="btn btn-default" />
+                </div>
+            </div>
+        </div>
+    }
+    
+    <div>
+        @Html.ActionLink("Back to List", "Index")
+    </div>
+</body>
+</html>
+**********************end of html**************************
+
+
+
+Other files 
+
+using System;
+
+class Program
+{
+    static void Main()
+    {
+        // Get current date and time
+        DateTime now = DateTime.Now;
+        Console.WriteLine("Current DateTime: " + now);
+
+        // Get only current date
+        DateTime today = DateTime.Today;
+        Console.WriteLine("Today's Date: " + today.ToShortDateString());
+
+        // Extract individual parts
+        int day = now.Day;
+        int month = now.Month;
+        int year = now.Year;
+
+        Console.WriteLine($"Day: {day}");
+        Console.WriteLine($"Month: {month}");
+        Console.WriteLine($"Year: {year}");
+
+        // Check if year is leap year
+        bool isLeap = DateTime.IsLeapYear(year);
+        Console.WriteLine($"Is {year} a leap year? {isLeap}");
+    }
+}
+
+
+*******************************8
+
+random number 
+
+
+using System;
+
+class Program
+{
+    static void Main()
+    {
+        Random rnd = new Random();
+        int randomNumber = rnd.Next(1000, 10000); // generates 4-digit number (1000–9999)
+        Console.WriteLine("Random 4-digit number: " + randomNumber);
+    }
+}
+
+**********************************
+
+sample table 
+-- Table: Agent
+CREATE TABLE Agent (
+    agent_id INT PRIMARY KEY,
+    agent_name VARCHAR(50),
+    city VARCHAR(50)
+);
+
+-- Table: Scheme
+CREATE TABLE Scheme (
+    scheme_id INT PRIMARY KEY,
+    scheme_name VARCHAR(50),
+    commission_rate DECIMAL(5,2)
+);
+
+-- Table: Policy
+CREATE TABLE Policy (
+    policy_id INT PRIMARY KEY,
+    agent_id INT,
+    scheme_id INT,
+    customer_name VARCHAR(50),
+    policy_amount DECIMAL(10,2),
+    start_date DATE,
+    FOREIGN KEY (agent_id) REFERENCES Agent(agent_id),
+    FOREIGN KEY (scheme_id) REFERENCES Scheme(scheme_id)
+);
+
+
+*****************************
+SELECT 
+    P.policy_id,
+    A.agent_name,
+    S.scheme_name,
+    P.policy_amount
+FROM Policy P
+INNER JOIN Agent A ON P.agent_id = A.agent_id
+INNER JOIN Scheme S ON P.scheme_id = S.scheme_id;
+
+**************************
+
+
+SELECT 
+    A.agent_name,
+    P.policy_id,
+    P.policy_amount
+FROM Agent A
+LEFT JOIN Policy P ON A.agent_id = P.agent_id;
+
+
+****************************
+
+3. Total policy amount handled by each agent:
+SELECT 
+    A.agent_name,
+    SUM(P.policy_amount) AS TotalAmount
+FROM Agent A
+JOIN Policy P ON A.agent_id = P.agent_id
+GROUP BY A.agent_name;
+
+*****************************
+4. Average policy amount per scheme:
+
+SELECT 
+    S.scheme_name,
+    AVG(P.policy_amount) AS AvgAmount
+FROM Scheme S
+JOIN Policy P ON S.scheme_id = P.scheme_id
+GROUP BY S.scheme_name;
+
+
+***************************************8
+
+SELECT 
+    COUNT(*) AS TotalPolicies
+FROM Policy
+WHERE start_date BETWEEN '2024-01-01' AND '2024-12-31';
+
+
+***************************************
+6. Extract year and month:
+SELECT 
+    policy_id,
+    YEAR(start_date) AS PolicyYear,
+    MONTH(start_date) AS PolicyMonth
+FROM Policy;
+
+*************************************
+7. Get policies started in the last 30 days:
+SELECT *
+FROM Policy
+WHERE start_date >= DATEADD(DAY, -30, GETDATE());
+
+***********************************8
+
+8. Calculate policy age in days:
+
+SELECT 
+    policy_id,
+    DATEDIFF(DAY, start_date, GETDATE()) AS DaysSinceStart
+FROM Policy;
+
+*************************
+9. Format date output:
+SELECT 
+    CONVERT(VARCHAR(10), start_date, 103) AS FormattedDate  -- DD/MM/YYYY
+FROM Policy;
+
+
+*****************************
+
+reversing string 
+
+string dateStr = "2025-10-22";
+DateTime date = DateTime.ParseExact(dateStr, "yyyy-MM-dd", null);
+string reversed = date.ToString("dd-MM-yyyy");
+Console.WriteLine(reversed);  // Output: 22-10-2025
+
